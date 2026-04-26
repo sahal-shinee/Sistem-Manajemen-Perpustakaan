@@ -7,30 +7,41 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     exit;
 }
 
-$username = isset($_POST['pengguna']) ? mysqli_real_escape_string($sambung, trim($_POST['pengguna'])) : '';
-$password = isset($_POST['katakunci']) ? mysqli_real_escape_string($sambung, trim($_POST['katakunci'])) : '';
+$username = isset($_POST['pengguna']) ? trim($_POST['pengguna']) : '';
+$password = isset($_POST['katakunci']) ? trim($_POST['katakunci']) : '';
 
 if ($username === '' || $password === '') {
     header("Location: index.php?pesan=gagal");
     exit;
 }
 
-// Jika password di DB tersimpan sebagai plain text (tidak disarankan), gunakan query ini.
-// Jika menggunakan hash (password_hash), gunakan password_verify pada hasil fetch.
-$query = mysqli_query($sambung, "SELECT * FROM tb_petugas WHERE username='$username' AND password='$password'");
+$u = mysqli_real_escape_string($sambung, $username);
+$query = mysqli_query($sambung, "SELECT * FROM tb_petugas WHERE username='$u' LIMIT 1");
 
 if (!$query) {
-    // debug (hapus pada environment production)
-    die("Query error: " . mysqli_error($sambung));
+    header("Location: index.php?pesan=gagal");
+    exit;
 }
 
-$cek = mysqli_num_rows($query);
 $data = mysqli_fetch_assoc($query);
 
-if ($cek > 0) {
-    $_SESSION['username'] = $username;
+// Support both plain text and password_hash
+$valid = false;
+if ($data) {
+    if (password_verify($password, $data['password'])) {
+        $valid = true;
+    } elseif ($data['password'] === $password) {
+        // plain text fallback (legacy)
+        $valid = true;
+    }
+}
+
+if ($valid) {
+    $_SESSION['username']    = $data['username'];
     $_SESSION['namapetugas'] = $data['nama_petugas'];
-    $_SESSION['status'] = 'login';
+    $_SESSION['status']      = 'login';
+    $_SESSION['login_time']  = time();
+    set_flash('success', 'Selamat datang, ' . $data['nama_petugas'] . '!');
     header("Location: admin/index.php");
     exit;
 } else {
